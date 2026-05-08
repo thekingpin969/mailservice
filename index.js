@@ -8,61 +8,66 @@ app.get('/', (req, res) => res.send('OK'))
 const RETRY_INTERVAL = 5000
 const MAX_RETRIES = 12
 
-async function fetchEmails(auth) {
-    return axios.get(
-        "https://www.tempemail.cc/api/messages",
+async function fetchEmails(auth, mailid) {
+    return await axios.get(
+        `https://x-box.in/api/users/me/mailboxes/${mailid}/messages`,
         {
-            params: { limit: 10 },
             headers: {
-                "Authorization": `Bearer ${auth}`,
-                "Accept": "*/*",
-                "Referer": "https://www.tempemail.cc/",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+                "X-Access-Token": auth,
+                "Accept": "application/json",
+                "Origin": "https://www.snapmail.in",
+                "Referer": "https://www.snapmail.in/",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
             }
         }
-    )
+    );
 }
 
-async function fetchEmailBody(auth, emailId) {
+async function fetchEmailBody(auth, mailid, id) {
     const { data } = await axios.get(
-        `https://www.tempemail.cc/api/messages/${emailId}`,
+        `https://x-box.in/api/users/me/mailboxes/${mailid}/messages/${id}`,
         {
             headers: {
-                "Authorization": `Bearer ${auth}`,
-                "Accept": "*/*",
-                "Referer": "https://www.tempemail.cc/",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+                "X-Access-Token": auth,
+                "Accept": "application/json",
+                "Origin": "https://www.snapmail.in",
+                "Referer": "https://www.snapmail.in/",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
             }
         }
-    )
-    return data.data
+    );
+    return data
 }
 
 app.get('/getVerificationEmail', async (req, res) => {
     try {
-        const { auth } = req.query
-        console.log(auth)
+        const { auth, mailboxId } = req.query
+        console.log(auth, mailboxId)
 
         let latestEmail = null
 
         for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
             console.log(`Attempt ${attempt}/${MAX_RETRIES}`)
 
-            const response = await fetchEmails(auth)
-            const browserlessEmails = response.data.data.items
+            const response = await fetchEmails(auth, mailboxId)
+            // console.log(response.data.results)
+            const browserlessEmails = response.data.results
                 .filter((e) => e.from.name == 'APIFRAME' && e.subject == 'APIFRAME | Confirm Your Signup')
                 .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
 
+            // console.log(browserlessEmails)
+            // return 0
             if (browserlessEmails.length > 0) {
                 latestEmail = browserlessEmails[0]
-                console.log(latestEmail)
+                // console.log(latestEmail.id)
 
-                const emailBody = await fetchEmailBody(auth, latestEmail.id)
-                const match = emailBody.body.match(/<a\s+href="([^"]+)"[^>]*>Confirm Email<\/a>/)
+                const emailBody = await fetchEmailBody(auth, mailboxId, latestEmail.id)
+                // console.log(emailBody, emailBody.html[0])
+                const match = emailBody.html?.[0].match(/<a\s+href="([^"]+)"[^>]*>Confirm Email<\/a>/)
 
                 if (match) {
                     const verificationLink = match[1].replace(/&amp;/g, '&')
-                    console.log(verificationLink)
+                    // console.log(verificationLink)
                     res.send({ success: true, link: verificationLink })
                     return
                 }
@@ -80,5 +85,29 @@ app.get('/getVerificationEmail', async (req, res) => {
         res.status(500).send({ success: false, error: error.message })
     }
 
+})
+
+app.get('/newEmail', async (req, res) => {
+    try {
+
+        const { data } = await axios.post(
+            "https://www.snapmail.in/api/user",
+            null,
+            {
+                headers: {
+                    "Accept": "application/json",
+                    "Origin": "https://www.snapmail.in",
+                    "Referer": "https://www.snapmail.in/",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+                    "Cookie": "react-resizable-panels:layout:mail=[40,60]"
+                }
+            }
+        );
+        console.log(data)
+        res.send(data)
+    } catch (error) {
+        console.log(error)
+        return res.sendStatus(500)
+    }
 })
 app.listen(port, () => console.log(`Server running on port ${port}!`))
